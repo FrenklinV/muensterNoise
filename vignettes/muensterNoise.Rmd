@@ -1,0 +1,254 @@
+---
+title: "Traffic noise and green space in Münster"
+author: "Frenklin Vata"
+output:
+  rmarkdown::html_document:
+    toc: true
+    toc_float: true
+    code_folding: hide
+    theme: cosmo
+vignette: >
+  %\VignetteIndexEntry{muensterNoise}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+```
+
+## Introduction
+
+Noise is one of the biggest everyday stressors in cities, but it is rarely looked
+at together with green space. This page uses the `muensterNoise` R package to ask
+two simple questions about Münster: where are the loudest areas, and are they also
+the areas with the least park space?
+
+Everything comes from open data: the city's 2022 road traffic noise mapping (from
+the EU Environmental Noise Directive), parks from OpenStreetMap, and Stadtteil
+(neighbourhood) boundaries from the City of Münster Open Data Portal. The code is
+hidden by default, use the "Code" buttons to open it.
+
+```{r libraries}
+library(muensterNoise)
+library(sf)
+library(ggplot2)
+library(ggspatial)
+library(prettymapr)
+library(dplyr)
+library(tmap)
+library(knitr)
+sf::sf_use_s2(FALSE)
+```
+
+## Data
+
+All datasets are built into the package, so nothing is downloaded. The noise data
+comes as text classes like `Lden5559` (55 to 59 dB), and `clean_noise_data()`
+turns them into numbers.
+
+```{r data}
+noise_day   <- clean_noise_data(noise_full_day)
+noise_night <- clean_noise_data(noise_full_night)
+parks       <- parks_full
+
+data_summary <- data.frame(
+  Dataset     = c("noise_full_day", "noise_full_night", "parks_full", "stadtteile"),
+  Source      = c("City of Münster Open Data Portal",
+                  "City of Münster Open Data Portal",
+                  "OpenStreetMap via osmdata",
+                  "City of Münster Open Data Portal"),
+  Features    = c(nrow(noise_day), nrow(noise_night), nrow(parks), nrow(stadtteile)),
+  Type        = c(get_geom_type(noise_day), get_geom_type(noise_night),
+                  get_geom_type(parks), get_geom_type(stadtteile)),
+  Description = c("Daytime road traffic noise 2022",
+                  "Nighttime road traffic noise 2022",
+                  "Park and green space boundaries",
+                  "Stadtteil boundaries")
+)
+knitr::kable(data_summary, caption = "Table 1: Datasets used")
+```
+
+## How loud is Münster?
+
+The city's map only includes areas from 55 dB(A) upwards, so everything in it is
+already above the WHO daytime guideline of 53 dB(A). What is useful here is how the
+mapped area splits across the noise classes.
+
+```{r histogram, fig.width=8, fig.height=5, fig.cap="Figure 1: Mapped area by noise class (daytime)."}
+summary_data <- noise_summary(noise_day)
+par(mar = c(5, 5, 4, 2))
+barplot(
+  height    = summary_data$total_area_km2,
+  names.arg = paste0(summary_data$noise_db, " dB(A)"),
+  col       = c("yellow2", "orange", "orangered", "red", "darkred"),
+  main      = "Mapped area by noise class in Munster (daytime)",
+  ylab      = "Area (km2)",
+  xlab      = "Noise class (lower bound) dB(A)",
+  border    = NA,
+  cex.names = 1.2,
+  cex.axis  = 1.2,
+  cex.main  = 1.3,
+  cex.lab   = 1.2
+)
+```
+
+## Daytime and nighttime noise
+
+The loudest areas (red and dark red, 70 dB(A) and above) follow the main arterial
+roads. At night the pattern is similar but quieter. The night classes start at
+50 dB(A), and the WHO night guideline is 45 dB(A).
+
+```{r map-day, fig.width=7, fig.height=5, fig.cap="Figure 2: Daytime traffic noise in Münster."}
+ggplot() +
+  annotation_map_tile(type = "cartolight", zoom = 12, progress = "none") +
+  geom_sf(data = noise_day, aes(fill = factor(noise_db)),
+          color = NA, alpha = 0.7) +
+  scale_fill_manual(
+    values = c("55" = "yellow", "60" = "orange",
+               "65" = "orangered", "70" = "red", "75" = "darkred"),
+    name = "Noise dB(A)"
+  ) +
+  labs(title = "Daytime Traffic Noise in Munster") +
+  theme_void()
+```
+
+```{r map-night, fig.width=7, fig.height=5, fig.cap="Figure 3: Nighttime traffic noise in Münster."}
+ggplot() +
+  annotation_map_tile(type = "cartolight", zoom = 12, progress = "none") +
+  geom_sf(data = noise_night, aes(fill = factor(noise_db)),
+          color = NA, alpha = 0.7) +
+  scale_fill_manual(
+    values = c("50" = "#deebf7", "55" = "#9ecae1",
+               "60" = "#4292c6", "65" = "#2171b5", "70" = "#084594"),
+    name = "Noise dB(A)"
+  ) +
+  labs(title = "Nighttime Traffic Noise in Munster") +
+  theme_void()
+```
+
+## Noise and green space
+
+Overlaying the parks on the noise map shows whether green spaces sit in quiet or
+loud parts of the city.
+
+```{r map-parks, fig.width=7, fig.height=5, fig.cap="Figure 4: Noise and parks in Münster."}
+ggplot() +
+  annotation_map_tile(type = "cartolight", zoom = 12, progress = "none") +
+  geom_sf(data = noise_day, aes(fill = factor(noise_db)),
+          color = NA, alpha = 0.7) +
+  scale_fill_manual(
+    values = c("55" = "yellow", "60" = "orange",
+               "65" = "orangered", "70" = "red", "75" = "darkred"),
+    name = "Noise dB(A)"
+  ) +
+  geom_sf(data = parks, fill = "green3", color = "darkgreen", alpha = 0.5) +
+  labs(title = "Noise vs Green Spaces in Munster") +
+  theme_void()
+```
+
+### Are parks quieter than the rest of the city?
+
+```{r parks-quieter}
+parks_noise <- join_noise_parks(noise_day, parks)
+avg_inside  <- round(mean(parks_noise$noise_db, na.rm = TRUE), 1)
+avg_overall <- round(mean(noise_day$noise_db, na.rm = TRUE), 1)
+
+noise_table <- data.frame(
+  Location = c("City average", "Inside parks"),
+  `Noise level (dB(A))` = c(avg_overall, avg_inside),
+  check.names = FALSE
+)
+noise_table$`Above WHO guideline (53 dB(A))?` <- ifelse(
+  noise_table$`Noise level (dB(A))` > 53, "Yes", "No"
+)
+
+knitr::kable(noise_table, caption = "Table 2: Average noise level, city vs parks")
+```
+
+Parks are only about 2 dB quieter than the rest of the mapped area, so they don't
+give much relief.
+
+## By neighbourhood
+
+Averaging by Stadtteil shows which neighbourhoods are loudest. The next two maps
+are interactive: hover over a Stadtteil to see its name, click it for the numbers.
+
+```{r map-district-noise, fig.width=7, fig.height=5}
+noise_districts <- sf::st_join(noise_day, stadtteile[, c("district_name")])
+avg_noise_district <- noise_districts |>
+  sf::st_drop_geometry() |>
+  dplyr::group_by(district_name) |>
+  dplyr::summarise(avg_noise = round(mean(noise_db, na.rm = TRUE), 1))
+districts_noise <- dplyr::left_join(stadtteile, avg_noise_district, by = "district_name")
+
+tmap_mode("view")
+tm_shape(districts_noise) +
+  tm_polygons(
+    col        = "avg_noise",
+    palette    = "YlOrRd",
+    title      = "Avg noise dB(A)",
+    alpha      = 0.7,
+    border.col = "white",
+    id         = "district_name",
+    popup.vars = c("District"        = "district_name",
+                   "Avg noise dB(A)" = "avg_noise")
+  ) +
+  tm_basemap("Esri.WorldGrayCanvas")
+```
+
+### Green/Noisy score
+
+The score is park area divided by average noise, times 100. Higher means more park
+area relative to the noise, lower means the opposite.
+
+```{r map-score, fig.width=8, fig.height=6}
+parks_districts <- sf::st_join(parks, stadtteile[, c("district_name")])
+park_area_district <- parks_districts |>
+  sf::st_drop_geometry() |>
+  dplyr::group_by(district_name) |>
+  dplyr::summarise(park_area_km2 = round(
+    sum(as.numeric(sf::st_area(
+      parks_districts[parks_districts$district_name == district_name[1], ]
+    ))) / 1e6, 2))
+districts_full <- dplyr::left_join(districts_noise, park_area_district, by = "district_name")
+districts_full$score <- round(districts_full$park_area_km2 / districts_full$avg_noise * 100, 2)
+
+tmap_mode("view")
+tm_shape(districts_full) +
+  tm_polygons(
+    col        = "score",
+    palette    = "RdYlGn",
+    title      = "Green/Noisy score",
+    alpha      = 0.7,
+    border.col = "white",
+    id         = "district_name",
+    popup.vars = c("District"          = "district_name",
+                   "Avg noise dB(A)"   = "avg_noise",
+                   "Park area km2"     = "park_area_km2",
+                   "Green/Noisy score" = "score")
+  ) +
+  tm_basemap("Esri.WorldGrayCanvas")
+```
+
+## What I take from this
+
+Parks in Münster are only slightly quieter than the rest of the city (61.1 vs
+63.3 dB(A) on average), so they don't work as quiet refuges. Central and
+south-western Stadtteile come out loudest. Most Stadtteile get a low Green/Noisy
+score, and only a few in the west and the centre do better.
+
+This is a descriptive look, not a statistical analysis, and it has limits:
+
+- The noise values are the lower bound of each noise class, not measured values.
+- The averages are simple averages over noise polygons, not weighted by area, and
+  the park average only includes parks that overlap a mapped noise zone.
+- The score is mostly driven by park area, and park area says nothing about park
+  quality or access.
+- Averages per Stadtteil hide differences inside a neighbourhood.
+
+
+## About
+
+Package and code: [github.com/FrenklinV/muensterNoise](https://github.com/FrenklinV/muensterNoise).
+Data: City of Münster Open Data Portal, OpenStreetMap contributors. Basemaps: CARTO and Esri.

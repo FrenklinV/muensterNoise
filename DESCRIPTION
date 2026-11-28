@@ -1,0 +1,29 @@
+Package: muensterNoise
+Title: What the Package Does (One Line, Title Case)
+Version: 0.0.0.9000
+Authors@R: 
+    person("Frenklin", "Vata", , "frenklinvata22@gmail.com", role = c("aut", "cre"))
+Description: Tools for analysing traffic noise exposure and green space accessibility in Munster Germany using open data from the City of Munster Open Data Portal and OpenStreetMap.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 8.0.0
+Suggests: 
+    knitr,
+    rmarkdown,
+    ggplot2, 
+    ggspatial, 
+    maptiles, 
+    prettymapr, 
+    tidyterra
+VignetteBuilder: knitr
+Depends: 
+    R (>= 3.5)
+LazyData: true
+Imports: 
+    dplyr,
+    graphics,
+    osmdata,
+    sf,
+    tmap
+LazyDataCompression: xz
