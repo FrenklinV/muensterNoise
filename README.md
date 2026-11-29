@@ -4,7 +4,7 @@
 
 An R package for exploring where traffic noise is loudest in Münster and how it relates to parks and green space. It uses open data only.
 
-**Read the full analysis (interactive maps): https://github.com/FrenklinV/muensterNoise**
+**Read the full analysis (interactive maps): https://frenklinv.github.io/muensterNoise/**
 
 ![Noise and parks in Münster](man/figures/noise-parks.png)
 
